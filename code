@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeLLM Studio</title>
+  <style>
+    :root {
+      --bg-main: #212121;
+      --bg-sidebar: #171717;
+      --bg-input: #2f2f2f;
+      --bg-hover: #2a2a2a;
+      --border: #383838;
+      --text: #ececec;
+      --muted: #9b9b9b;
+      --accent: #10a37f;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg-main);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 260px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      z-index: 20;
+    }
+    .sidebar.closed { display: none; }
+    .new-chat-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .new-chat-btn:hover { background: var(--bg-hover); }
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chat-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+      color: #d4d4d4;
+      gap: 8px;
+    }
+    .chat-item:hover { background: var(--bg-hover); }
+    .chat-item.active { background: #2f2f2f; color: #fff; font-weight: 500; }
+    .chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .del-chat {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .del-chat:hover { color: var(--danger); background: rgba(239, 68, 68, 0.15); }
+    .sidebar-footer { border-top: 1px solid var(--border); padding-top: 10px; }
+    .settings-btn {
+      width: 100%;
+      padding: 9px 12px;
+      background: #242424;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .settings-btn:hover { background: var(--bg-hover); }
+    .main { flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; }
+    .topbar {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      padding: 6px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    .icon-btn:hover { background: var(--bg-hover); }
+    .model-badge {
+      font-size: 13px;
+      color: var(--muted);
+      background: #2a2a2a;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .empty-state { margin: auto; text-align: center; max-width: 520px; color: var(--muted); }
+    .empty-state h1 { color: var(--text); font-size: 24px; margin-bottom: 8px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+    .chip {
+      background: #2a2a2a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chip:hover { background: #343434; }
+    .msg-row { max-width: 780px; width: 100%; margin: 0 auto; display: flex; gap: 12px; }
+    .msg-row.user { justify-content: flex-end; }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .bubble {
+      padding: 11px 15px;
+      border-radius: 16px;
+      line-height: 1.55;
+      font-size: 15px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-width: 82%;
+    }
+    .msg-row.user .bubble { background: var(--bg-input); border-bottom-right-radius: 4px; }
+    .msg-row.bot .bubble { background: transparent; padding-left: 0; max-width: 90%; }
+    .bubble img, .bubble video {
+      display: block;
+      max-width: 100%;
+      max-height: 380px;
+      border-radius: 10px;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+    }
+    .composer-wrap { padding: 12px 16px 18px; max-width: 812px; width: 100%; margin: 0 auto; }
+    .attachment-preview {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: #2a2a2a;
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 12px;
+      margin-bottom: 8px;
+      width: fit-content;
+    }
+    .attachment-preview.show { display: flex; }
+    .attachment-preview img { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; }
+    .mini-btn {
+      background: #383838;
+      border: none;
+      color: #fff;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: #4a4a4a; }
+    .mini-btn.danger:hover { background: var(--danger); }
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 8px 10px;
+    }
+    .plus-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid #4a4a4a;
+      background: #242424;
+      color: var(--text);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .plus-btn:hover { background: #3a3a3a; }
+    textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      resize: none;
+      max-height: 160px;
+      padding: 6px 4px;
+      outline: none;
+    }
+    .send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: none;
+      background: #fff;
+      color: #111;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #1e1e1e;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 520px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal h3 { margin: 0; font-size: 17px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input {
+      background: #141414;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+    .btn-primary {
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-secondary {
+      background: #2f2f2f;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .editor-canvas-wrap {
+      background: #111;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      max-height: 320px;
+    }
+    #editCanvas { max-width: 100%; max-height: 320px; cursor: crosshair; }
+    .editor-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12px; color: var(--muted); }
+    .editor-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar" class="sidebar">
+    <button id="newChatBtn" class="new-chat-btn" type="button">+ New chat</button>
+    <div id="chatList" class="chat-list"></div>
+    <div class="sidebar-footer">
+      <button id="openSettingsBtn" class="settings-btn" type="button">⚙️ API & Model Settings</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="toggleSidebarBtn" class="icon-btn" type="button">☰</button>
+        <strong>FreeLLM Studio</strong>
+      </div>
+      <span id="activeModelBadge" class="model-badge">auto</span>
+    </header>
+
+    <section id="messages" class="messages"></section>
+
+    <div class="composer-wrap">
+      <div id="attachmentPreview" class="attachment-preview">
+        <img id="previewThumb" alt="Attached photo" />
+        <button id="editPhotoBtn" class="mini-btn" type="button">✏️ Edit Photo</button>
+        <button id="removePhotoBtn" class="mini-btn danger" type="button">✕</button>
+      </div>
+
+      <div class="composer">
+        <input id="photoInput" type="file" accept="image/*" hidden />
+        <button id="plusBtn" class="plus-btn" type="button">+</button>
+        <textarea id="promptInput" rows="1" placeholder="Message, /img <prompt>, /vid <prompt>, or + photo..."></textarea>
+        <button id="sendBtn" class="send-btn" type="button">↑</button>
+      </div>
+    </div>
+  </main>
+
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>FreeLLMAPI Settings</h3>
+      <div class="field"><label>Base URL</label><input id="cfgUrl" type="text" /></div>
+      <div class="field"><label>API Key</label><input id="cfgKey" type="password" /></div>
+      <div class="field"><label>Chat Model</label><input id="cfgChat" type="text" /></div>
+      <div class="field"><label>Image Model</label><input id="cfgImg" type="text" /></div>
+      <div class="field"><label>Video Model</label><input id="cfgVid" type="text" /></div>
+      <div class="modal-actions">
+        <button id="closeSettingsBtn" class="btn-secondary" type="button">Cancel</button>
+        <button id="saveSettingsBtn" class="btn-primary" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editorModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Edit Photo</h3>
+      <div class="editor-canvas-wrap"><canvas id="editCanvas"></canvas></div>
+      <div class="editor-controls">
+        <label>Brightness <input id="brightRange" type="range" min="50" max="170" value="100" /></label>
+        <label>Contrast <input id="contrastRange" type="range" min="50" max="170" value="100" /></label>
+      </div>
+      <div class="editor-tools">
+        <button id="rotateBtn" class="mini-btn" type="button">↻ Rotate 90°</button>
+        <button id="flipBtn" class="mini-btn" type="button">⇄ Flip</button>
+        <button id="drawToggleBtn" class="mini-btn" type="button">🖌️ Draw: OFF</button>
+        <button id="resetEditBtn" class="mini-btn" type="button">Reset</button>
+      </div>
+      <div class="modal-actions">
+        <button id="cancelEditBtn" class="btn-secondary" type="button">Cancel</button>
+        <button id="applyEditBtn" class="btn-primary" type="button">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_CHATS = "flm_chats_v1";
+    const STORAGE_CFG = "flm_cfg_v2";
+
+    const DEFAULT_CFG = {
+      url: "http://localhost:3001/v1",
+      key: "freellmapi-a4314850828183f51095d553abcbf55183e2ed4b947bd4a0",
+      chatModel: "auto",
+      imgModel: "@cf/black-forest-labs/flux-2-klein-9b",
+      vidModel: "auto"
+    };
+
+    let config = { ...DEFAULT_CFG, ...(JSON.parse(localStorage.getItem(STORAGE_CFG) || "null") || {}) };
+    if (!config.key) config.key = DEFAULT_CFG.key;
+
+    let chats = JSON.parse(localStorage.getItem(STORAGE_CHATS) || "[]");
+    let activeChatId = chats[0]?.id || null;
+    let attachedDataUrl = null;
+
+    function saveChats() { localStorage.setItem(STORAGE_CHATS, JSON.stringify(chats)); }
+
+    function createChat() {
+      const chat = { id: "chat_" + Date.now(), title: "New chat", messages: [] };
+      chats.unshift(chat);
+      activeChatId = chat.id;
+      saveChats();
+      renderSidebar();
+      renderMessages();
+    }
+
+    function deleteChat(id, e) {
+      e.stopPropagation();
+      chats = chats.filter(c => c.id !== id);
+      if (activeChatId === id) activeChatId = chats[0]?.id || null;
+      if (!chats.length) createChat();
+      else { saveChats(); renderSidebar(); renderMessages(); }
+    }
+
+    function getActiveChat() {
+      let chat = chats.find(c => c.id === activeChatId);
+      if (!chat) { createChat(); chat = chats[0]; }
+      return chat;
+    }
+
+    const chatListEl = document.getElementById("chatList");
+    const messagesEl = document.getElementById("messages");
+    const badgeEl = document.getElementById("activeModelBadge");
+
+    function renderSidebar() {
+      badgeEl.textContent = config.chatModel || "auto";
+      chatListEl.innerHTML = "";
+      chats.forEach(chat => {
+        const row = document.createElement("div");
+        row.className = "chat-item" + (chat.id === activeChatId ? " active" : "");
+        row.onclick = () => { activeChatId = chat.id; renderSidebar(); renderMessages(); };
+        const title = document.createElement("span");
+        title.className = "chat-title";
+        title.textContent = chat.title;
+        const del = document.createElement("button");
+        del.className = "del-chat";
+        del.textContent = "🗑️";
+        del.onclick = (e) => deleteChat(chat.id, e);
+        row.append(title, del);
+        chatListEl.appendChild(row);
+      });
+    }
+
+    function renderMessages() {
+      const chat = getActiveChat();
+      messagesEl.innerHTML = "";
+      if (!chat.messages.length) {
+        messagesEl.innerHTML = `
+          <div class="empty-state">
+            <h1>What can I create for you?</h1>
+            <div>Chat, attach a photo with <strong>+</strong>, or use <code>/img</code> and <code>/vid</code>.</div>
+            <div class="chips">
+              <button class="chip" onclick="quickPrompt('/img neon sports car in rain')">🎨 /img Sports car</button>
+              <button class="chip" onclick="quickPrompt('/vid drone over snowy peaks')">🎬 /vid Drone shot</button>
+              <button class="chip" onclick="quickPrompt('Give me 3 Roblox game ideas')">💬 Roblox ideas</button>
+            </div>
+          </div>`;
+        return;
+      }
+      chat.messages.forEach(m => {
+        const row = document.createElement("div");
+        row.className = "msg-row " + (m.role === "user" ? "user" : "bot");
+        if (m.role !== "user") {
+          const av = document.createElement("div");
+          av.className = "avatar";
+          av.textContent = "AI";
+          row.appendChild(av);
+        }
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        if (m.text) bubble.textContent = m.text;
+        if (m.image) { const img = document.createElement("img"); img.src = m.image; bubble.appendChild(img); }
+        if (m.video) { const vid = document.createElement("video"); vid.src = m.video; vid.controls = true; vid.autoplay = true; vid.loop = true; bubble.appendChild(vid); }
+        row.appendChild(bubble);
+        messagesEl.appendChild(row);
+      });
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    window.quickPrompt = (txt) => { document.getElementById("promptInput").value = txt; sendMessage(); };
+
+    const photoInput = document.getElementById("photoInput");
+    const attachmentPreview = document.getElementById("attachmentPreview");
+    const previewThumb = document.getElementById("previewThumb");
+
+    document.getElementById("plusBtn").onclick = () => photoInput.click();
+    photoInput.onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        attachedDataUrl = reader.result;
+        previewThumb.src = attachedDataUrl;
+        attachmentPreview.classList.add("show");
+        openPhotoEditor(attachedDataUrl);
+      };
+      reader.readAsDataURL(file);
+      photoInput.value = "";
+    };
+    document.getElementById("removePhotoBtn").onclick = () => {
+      attachedDataUrl = null;
+      attachmentPreview.classList.remove("show");
+    };
+
+    const editorModal = document.getElementById("editorModal");
+    const canvas = document.getElementById("editCanvas");
+    const ctx = canvas.getContext("2d");
+    const brightRange = document.getElementById("brightRange");
+    const contrastRange = document.getElementById("contrastRange");
+    const drawToggleBtn = document.getElementById("drawToggleBtn");
+
+    let editorImg = new Image(), rotation = 0, flipped = false, drawMode = false, drawing = false, strokes = [];
+
+    function openPhotoEditor(src) {
+      rotation = 0; flipped = false; drawMode = false; strokes = [];
+      brightRange.value = 100; contrastRange.value = 100;
+      drawToggleBtn.textContent = "🖌️ Draw: OFF";
+      editorImg = new Image();
+      editorImg.onload = () => { drawEditorCanvas(); editorModal.classList.add("open"); };
+      editorImg.src = src;
+    }
+
+    function drawEditorCanvas() {
+      const swapped = rotation % 180 !== 0;
+      const w = swapped ? editorImg.height : editorImg.width;
+      const h = swapped ? editorImg.width : editorImg.height;
+      canvas.width = w; canvas.height = h;
+      ctx.save();
+      ctx.filter = `brightness(${brightRange.value}%) contrast(${contrastRange.value}%)`;
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate((rotation * Math.PI) / 180);
+      if (flipped) ctx.scale(-1, 1);
+      ctx.drawImage(editorImg, -editorImg.width / 2, -editorImg.height / 2);
+      ctx.restore();
+      ctx.strokeStyle = "#10a37f";
+      ctx.lineWidth = Math.max(4, w / 120);
+      ctx.lineCap = "round";
+      strokes.forEach(path => {
+        if (path.length < 2) return;
+        ctx.beginPath();
+        ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+        ctx.stroke();
+      });
+    }
+
+    brightRange.oninput = drawEditorCanvas;
+    contrastRange.oninput = drawEditorCanvas;
+    document.getElementById("rotateBtn").onclick = () => { rotation = (rotation + 90) % 360; drawEditorCanvas(); };
+    document.getElementById("flipBtn").onclick = () => { flipped = !flipped; drawEditorCanvas(); };
+    document.getElementById("resetEditBtn").onclick = () => openPhotoEditor(attachedDataUrl);
+    drawToggleBtn.onclick = () => { drawMode = !drawMode; drawToggleBtn.textContent = drawMode ? "🖌️ Draw: ON" : "🖌️ Draw: OFF"; };
+
+    function canvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - rect.left) / rect.width) * canvas.width, y: ((e.clientY - rect.top) / rect.height) * canvas.height };
+    }
+    canvas.onpointerdown = (e) => { if (drawMode) { drawing = true; strokes.push([canvasCoords(e)]); } };
+    canvas.onpointermove = (e) => { if (drawing && drawMode) { strokes[strokes.length - 1].push(canvasCoords(e)); drawEditorCanvas(); } };
+    canvas.onpointerup = () => { drawing = false; };
+    document.getElementById("editPhotoBtn").onclick = () => { if (attachedDataUrl) openPhotoEditor(attachedDataUrl); };
+    document.getElementById("cancelEditBtn").onclick = () => editorModal.classList.remove("open");
+    document.getElementById("applyEditBtn").onclick = () => {
+      attachedDataUrl = canvas.toDataURL("image/png");
+      previewThumb.src = attachedDataUrl;
+      editorModal.classList.remove("open");
+    };
+
+    function apiHeaders() {
+      const h = { "Content-Type": "application/json" };
+      if (config.key) h["Authorization"] = `Bearer ${config.key}`;
+      return h;
+    }
+    function baseUrl() { return (config.url || "http://localhost:3001/v1").trim().replace(/\/+$/, ""); }
+
+    async function sendMessage() {
+      const input = document.getElementById("promptInput");
+      const text = input.value.trim();
+      if (!text && !attachedDataUrl) return;
+      const chat = getActiveChat();
+      if (chat.messages.length === 0) chat.title = (text || "Photo prompt").slice(0, 32);
+      const userImage = attachedDataUrl;
+      chat.messages.push({ role: "user", text, image: userImage });
+      input.value = "";
+      attachedDataUrl = null;
+      attachmentPreview.classList.remove("show");
+      const botMsg = { role: "assistant", text: "Thinking..." };
+      chat.messages.push(botMsg);
+      saveChats(); renderSidebar(); renderMessages();
+
+      try {
+        if (text.startsWith("/img ")) await runImageGen(text.slice(5).trim(), botMsg);
+        else if (text.startsWith("/vid ")) await runVideoGen(text.slice(5).trim(), botMsg);
+        else await runChatCompletion(chat, botMsg);
+      } catch (err) {
+        botMsg.text = `Error: ${err.message}`;
+      }
+      saveChats(); renderMessages();
+    }
+
+    async function runChatCompletion(chat, botMsg) {
+      const apiMessages = chat.messages.filter(m => m !== botMsg && (m.text || m.image)).map(m => {
+        if (m.image && m.role === "user") {
+          return { role: "user", content: [{ type: "text", text: m.text || "Describe this image." }, { type: "image_url", image_url: { url: m.image } }] };
+        }
+        return { role: m.role, content: m.text || "" };
+      });
+      const res = await fetch(`${baseUrl()}/chat/completions`, {
+        method: "POST", headers: apiHeaders(),
+        body: JSON.stringify({ model: config.chatModel || "auto", messages: apiMessages })
+      });
+      const data = await res.json();
+      if (!res.ok) { botMsg.text = `Chat error (${res.status}): ${data.error?.message || JSON.stringify(data)}`; return; }
+      botMsg.text = data.choices?.[0]?.message?.content || JSON.stringify(data);
+    }
+
+    async function runImageGen(prompt, botMsg) {
+      botMsg.text = "Generating image..."; renderMessages();
+      const payload = { prompt, n: 1 };
+      if (config.imgModel && config.imgModel !== "auto") payload.model = config.imgModel;
+      const res = await fetch(`${baseUrl()}/images/generations`, { method: "POST", headers: apiHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) { botMsg.text = `Image error (${res.status}): ${data.error?.message || JSON.stringify(data)}`; return; }
+      const item = data.data?.[0];
+      const src = item?.url || (item?.b64_json ? `data:image/png;base64,${item.b64_json}` : null);
+      if (!src) { botMsg.text = "No image returned: " + JSON.stringify(data); return; }
+      botMsg.text = `Generated: ${prompt}`; botMsg.image = src;
+    }
+
+    async function runVideoGen(prompt, botMsg) {
+      botMsg.text = "Submitting video job..."; renderMessages();
+      const payload = { prompt };
+      if (config.vidModel && config.vidModel !== "auto") payload.model = config.vidModel;
+      let endpoint = `${baseUrl()}/videos`;
+      let res = await fetch(endpoint, { method: "POST", headers: apiHeaders(), body: JSON.stringify(payload) });
+      if (res.status === 404) { endpoint = `${baseUrl()}/videos/generations`; res = await fetch(endpoint, { method: "POST", headers: apiHeaders(), body: JSON.stringify(payload) }); }
+      const data = await res.json();
+      if (!res.ok) { botMsg.text = `Video error (${res.status}): ${data.error?.message || JSON.stringify(data)}`; return; }
+      let videoUrl = data.url || data.video_url || data.data?.[0]?.url;
+      const jobId = data.id || data.job_id || data.task_id;
+      let tries = 0;
+      while (!videoUrl && jobId && tries < 30) {
+        tries++; botMsg.text = `Rendering video (${tries}/30)...`; renderMessages();
+        await new Promise(r => setTimeout(r, 3000));
+        const pollRes = await fetch(`${endpoint}/${jobId}`, { headers: apiHeaders() });
+        const pollData = await pollRes.json();
+        videoUrl = pollData.url || pollData.video_url || pollData.output?.url || pollData.data?.[0]?.url;
+        if (pollData.status === "failed") { botMsg.text = "Video failed: " + JSON.stringify(pollData); return; }
+      }
+      if (!videoUrl) { botMsg.text = "Video job response: " + JSON.stringify(data); return; }
+      botMsg.text = `Video: ${prompt}`; botMsg.video = videoUrl;
+    }
+
+    document.getElementById("newChatBtn").onclick = createChat;
+    document.getElementById("toggleSidebarBtn").onclick = () => document.getElementById("sidebar").classList.toggle("closed");
+    document.getElementById("sendBtn").onclick = sendMessage;
+    document.getElementById("promptInput").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } };
+
+    const settingsModal = document.getElementById("settingsModal");
+    document.getElementById("openSettingsBtn").onclick = () => {
+      document.getElementById("cfgUrl").value = config.url;
+      document.getElementById("cfgKey").value = config.key;
+      document.getElementById("cfgChat").value = config.chatModel;
+      document.getElementById("cfgImg").value = config.imgModel;
+      document.getElementById("cfgVid").value = config.vidModel;
+      settingsModal.classList.add("open");
+    };
+    document.getElementById("closeSettingsBtn").onclick = () => settingsModal.classList.remove("open");
+    document.getElementById("saveSettingsBtn").onclick = () => {
+      config = {
+        url: document.getElementById("cfgUrl").value.trim() || "http://localhost:3001/v1",
+        key: document.getElementById("cfgKey").value.trim(),
+        chatModel: document.getElementById("cfgChat").value.trim() || "auto",
+        imgModel: document.getElementById("cfgImg").value.trim() || "@cf/black-forest-labs/flux-2-klein-9b",
+        vidModel: document.getElementById("cfgVid").value.trim() || "auto"
+      };
+      localStorage.setItem(STORAGE_CFG, JSON.stringify(config));
+      settingsModal.classList.remove("open");
+      renderSidebar();
+    };
+
+    if (!chats.length) createChat();
+    else { renderSidebar(); renderMessages(); }
+  </script>
+</body>
+</html>
